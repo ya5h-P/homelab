@@ -1,0 +1,87 @@
+services:
+  db:
+    image: mariadb:10.11
+    restart: always
+    environment:
+      MYSQL_DATABASE: nextcloud
+      MYSQL_USER: nextcloud
+    volumes:
+      - db:/var/lib/mysql
+    healthcheck:
+      test: ["CMD","healthcheck.sh","--connect","--innodb_initialized"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  nextcloud:
+    build: .
+    image: nextcloud-custom:33-apache
+    restart: always
+    ports:
+      - "127.0.0.1:8090:80"
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_started
+      internal-tls:
+        condition: service_started
+    environment:
+      MYSQL_HOST: db
+      MYSQL_DATABASE: nextcloud
+      MYSQL_USER: nextcloud
+      NEXTCLOUD_ADMIN_USER: admin
+      NEXTCLOUD_TRUSTED_DOMAINS: 100.98.175.91 f-hserver f-hserver.tail9a8a7f.ts.net
+      REDIS_HOST: redis
+      PHP_MEMORY_LIMIT: 2G
+      APACHE_DISABLE_REWRITE_IP: 1
+    volumes:
+      - nextcloud:/var/www/html
+
+  cron:
+    build: .
+    image: nextcloud-custom:33-apache
+    restart: always
+    environment:
+      REDIS_HOST: redis
+      PHP_MEMORY_LIMIT: 2G
+    volumes:
+      - nextcloud:/var/www/html
+    entrypoint: /cron.sh
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_started
+
+  redis:
+    image: redis:alpine
+    restart: always
+
+  collabora:
+    image: collabora/code:latest
+    restart: always
+    ports:
+      - "127.0.0.1:9980:9980"
+    environment:
+      aliasgroup1: 'https://f-hserver\.tail9a8a7f\.ts\.net:443'
+      server_name: f-hserver.tail9a8a7f.ts.net
+      extra_params: --o:ssl.enable=false --o:ssl.termination=true --o:ssl.verification.enable=false
+    cap_add:
+      - MKNOD
+  internal-tls:
+    image: caddy:alpine
+    restart: always
+    networks:
+      default:
+        aliases:
+          - f-hserver.tail9a8a7f.ts.net
+    volumes:
+      - /var/lib/tailscale/certs:/certs:ro
+    command: >
+      sh -c 'printf "f-hserver.tail9a8a7f.ts.net {\n  tls /certs/f-hserver.tail9a8a7f.ts.net.crt /certs/f-hserver.tail9a8a7f.ts.net.key\n  reverse_proxy nextcloud:80\n}\n" > /etc/caddy/Caddyfile && caddy run --config /etc/caddy/Caddyfile'
+
+
+volumes:
+  db:
+  nextcloud:

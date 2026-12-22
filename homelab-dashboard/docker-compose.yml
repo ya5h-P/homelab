@@ -1,0 +1,183 @@
+services:
+  auth-service:
+    build: ./auth-service
+    container_name: auth-service
+    restart: unless-stopped
+    # Internal only — reached exclusively through the dashboard Nginx proxy.
+    volumes:
+      # Stores admin.json and revocable sessions.json (0600) across restarts.
+      - auth-data:/data
+    environment:
+      - PYTHONDONTWRITEBYTECODE=1
+      # Uncomment if serving behind an HTTPS reverse proxy without X-Forwarded-Proto:
+      # - COOKIE_SECURE=true
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - proxy_auth
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:5000/health', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 5s
+    deploy:
+      resources:
+        limits:
+          cpus: "0.5"
+          memory: 128M
+
+  files-api:
+    build: ./files-api
+    container_name: files-api
+    restart: unless-stopped
+    # Internal only — reached exclusively through the dashboard Nginx proxy.
+    volumes:
+      - /home/frost/store:/data:ro   # read-only: browse + download, no write/delete
+    environment:
+      - BROWSE_ROOT=/data
+      - PYTHONDONTWRITEBYTECODE=1
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - proxy_files
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:9800/health', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 5s
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 256M
+
+  docker-socket-proxy:
+    image: tecnativa/docker-socket-proxy:lts
+    container_name: docker-socket-proxy
+    restart: unless-stopped
+    # Read-only, container-info-only access; isolated on docker_proxy so ONLY
+    # stats-api can talk to it.
+    environment:
+      - CONTAINERS=1
+      - POST=0
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - docker_proxy
+    healthcheck:
+      test: ["CMD", "nc", "-z", "localhost", "2375"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 5s
+    deploy:
+      resources:
+        limits:
+          cpus: "0.25"
+          memory: 64M
+
+  stats-api:
+    build: ./stats-api
+    container_name: stats-api
+    restart: unless-stopped
+    pid: "host"   # lets psutil read real host CPU/RAM/uptime, not the container's own
+    depends_on:
+      - docker-socket-proxy
+    volumes:
+      - /home/frost/store:/data:ro   # for disk usage — match the files-api mount
+    environment:
+      - STORAGE_PATH=/data
+      - DOCKER_HOST=tcp://docker-socket-proxy:2375
+      - PYTHONDONTWRITEBYTECODE=1
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - proxy_stats
+      - docker_proxy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:5100/health', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 5s
+    deploy:
+      resources:
+        limits:
+          cpus: "0.5"
+          memory: 128M
+
+  dashboard:
+    image: nginxinc/nginx-unprivileged:1.27-alpine
+    container_name: dashboard
+    restart: unless-stopped
+    depends_on:
+      auth-service:
+        condition: service_healthy
+      files-api:
+        condition: service_healthy
+      stats-api:
+        condition: service_healthy
+    # Single entry point for the entire stack: dashboard, /login, /setup,
+    # /api/files/, and /api/stats all live on one origin.
+    ports:
+      - "9999:8080"
+    volumes:
+      - ./dashboard/html:/usr/share/nginx/html:ro
+      - ./dashboard/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /var/cache/nginx
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - frontend
+      - proxy_auth
+      - proxy_files
+      - proxy_stats
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:8080/healthz"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 5s
+    deploy:
+      resources:
+        limits:
+          cpus: "0.25"
+          memory: 64M
+
+networks:
+  frontend:
+  proxy_auth:
+    internal: true
+  proxy_files:
+    internal: true
+  proxy_stats:
+    internal: true
+  docker_proxy:
+    internal: true
+
+volumes:
+  auth-data:

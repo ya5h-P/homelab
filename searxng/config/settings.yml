@@ -1,0 +1,33 @@
+use_default_settings: true
+
+general:
+  instance_name: "f-hserver search"
+  debug: false
+
+server:
+  secret_key: "CHANGE_ME_SECRET_KEY"
+  limiter: false          # LAN-only, no throttling your harness
+  image_proxy: true
+  method: "GET"
+
+search:
+  safe_search: 0
+  autocomplete: ""
+  formats:
+    - html
+    - json               # unlocks the JSON API for your SEARCH: handler
+
+ui:
+  default_theme: simple
+  theme_args:
+    simple_style: dark
+
+# LAN-only + limiter off means Redis is optional. Omit the redis block
+# entirely and SearXNG runs standalone. If you kept the redis container,
+# uncomment below instead:
+# redis:
+#   url: redis://searxng-redis:6379/0
+
+engines:
+  - name: google
+    disabled: true       # the flaky one — CAPTCHAs constantly

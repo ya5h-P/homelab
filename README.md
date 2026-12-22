@@ -1,56 +1,50 @@
-# Homelab
+# Homelab (`f-hserver`)
 
-Self-hosted infrastructure running on a headless Linux server on my home network. Primary services: Nextcloud (photos, files, sync), SMB shares for LAN clients, Tailscale for remote access, qBittorrent.
+Docker Compose stacks, custom services, and host configuration for `f-hserver` (Ubuntu Linux, x86_64).
 
-## Stack
+> All secrets, API keys, and runtime data are excluded or replaced with `CHANGE_ME_*` placeholders. See [`.gitignore`](.gitignore) and each service's `.env.example` where applicable.
 
-| Layer        | Tool                                                |
-| ------------ | --------------------------------------------------- |
-| Host OS      | Ubuntu server, static IP `192.168.0.115`            |
-| Containers   | Docker + Docker Compose, Watchtower for auto-update |
-| Cloud / sync | Nextcloud (custom image)                            |
-| File sharing | Samba (SMB) for Nautilus / Android clients          |
-| Remote       | Tailscale mesh VPN                                  |
-| Power        | Wake-on-LAN from phone (Android WoL app, LAN only)  |
-| Maintenance  | `unattended-upgrades` for security patches          |
+## Services Overview
 
-## Hardware
+| Stack | Directory | Services | Ports (host) | Notes |
+| --- | --- | --- | --- | --- |
+| **Nextcloud** | [`nextcloud/`](nextcloud/) | Nextcloud 33 (custom Apache + `ffmpeg`), MariaDB 10.11, Redis, Cron, Collabora Online, Caddy (`internal-tls`) | `127.0.0.1:8090`, `127.0.0.1:9980` | Exposed over Tailscale HTTPS via Tailscale Serve (`f-hserver.tail9a8a7f.ts.net`); includes `.well-known` CalDAV/CardDAV redirects and HSTS |
+| **Homelab Dashboard** | [`homelab-dashboard/`](homelab-dashboard/) | Nginx (unprivileged), `auth-service`, `files-api`, `stats-api`, `docker-socket-proxy` | `9999` | Single-origin dashboard with isolated internal networks, read-only `/home/frost/store` mount, hardened containers (`cap_drop: ALL`, `read_only: true`, `no-new-privileges`), and one-time `/setup` token auth |
+| **Jellyfin** | [`jellyfin/`](jellyfin/) | Jellyfin | `8290`, `7359/udp` | Hardware transcoding via `/dev/dri` (`render`/`video` groups), media mounted from `/home/frost/store/Jellyfin` |
+| **Servarr Stack** | [`servarr/`](servarr/) | Sonarr, Radarr, Prowlarr, Lidarr, Bazarr, qBittorrent, FlareSolverr, Recyclarr v8 | `8989`, `7878`, `9696`, `8686`, `6767`, `8080`, `6881` (TCP/UDP), `8191` | Automated media management with TRaSH Guides anime Remux-1080p Recyclarr configs (`TZ=Asia/Kolkata`) |
+| **Odysseus** (external repo) | `~/odysseus` | `odysseus`, `ntfy`, `searxng`, `chromadb` | `100.98.175.91:7000`, `127.0.0.1:8091`, `127.0.0.1:8081`, `127.0.0.1:8100` | Running from cloned upstream repo (`odysseus-dev/odysseus`); not vendored here |
+| **Watchtower** | [`watchtower/`](watchtower/) | `nickfedor/watchtower` | — | Daily automatic container updates (`WATCHTOWER_CLEANUP=true`, `WATCHTOWER_POLL_INTERVAL=86400`) |
+| **SearXNG** (inactive) | [`searxng/`](searxng/) | SearXNG, Valkey 8 (`searxng-redis`) | `9700` | Config retained on disk; not currently running (Odysseus runs its own SearXNG on `127.0.0.1:8081`) |
+| **Samba** | [`samba/`](samba/) | `smbd` / `nmbd` | `139`, `445` | Host `/etc/samba/smb.conf` exposing `[store]` (`/home/frost/store`, authenticated) |
+| **Wake-on-LAN** | [`systemd/`](systemd/) | `wol.service` | — | Enables WoL (`ethtool -s enp1s0 wol g`) on boot |
 
-- HP slim desktop
-- Storage: 1Tb hard disk
-- Wired to main router over Cat6
+## Tailscale Serve Routing
 
-## Notable bits
+Recorded in [`tailscale/serve-status.txt`](tailscale/serve-status.txt):
 
-### Custom Nextcloud image
-
-The stock Nextcloud Docker image doesn't ship `ffmpeg` (needed by the Memories app for video previews) and doesn't run cron inside the main container. I build a custom image that:
-
-- Adds `ffmpeg` for video thumbnails and transcoding
-- Runs a cron sidecar so background jobs (`php occ` schedules, Preview Generator pre-rendering) actually fire
-- Pre-downloads the Recognize ML models so the container is reproducible across rebuilds
-- Loads ~660 K geometries for offline reverse geocoding so Memories can show place names on photos without hitting an external API
-
-See [`nextcloud/Dockerfile`](./nextcloud/Dockerfile) and [`docker-compose.yml`](./docker-compose.yml).
-
-### Wake-on-LAN from phone
-
-Server sleeps when idle. I wake it from my phone over LAN using a standard WoL Android app — works fine, just slower than I'd like to enumerate and send the packet. No remote wake when I'm off-network since I don't run an always-on device to relay the magic packet; Tailscale handles access once the server is already up.
-
-## Layout
-
-```
-.
-├── docker-compose.yml        # all services
-├── nextcloud/
-│   ├── Dockerfile            # ffmpeg + cron + Recognize
-│   └── config/               # config.php overrides
-└── samba/
-    └── smb.conf
-
+```text
+https://f-hserver.tail9a8a7f.ts.net (tailnet only)
+|-- /        proxy http://127.0.0.1:8090
+|-- /cool    proxy http://127.0.0.1:9980/cool
+|-- /browser proxy http://127.0.0.1:9980/browser
+|-- /hosting proxy http://127.0.0.1:9980/hosting
 ```
 
-## Things that broke (and how I fixed them)
+## Other Host Services (Not Vendored)
 
-- **Recognize models silently failing to download** — the install script times out behind some networks; mirror them into the image at build time instead of relying on runtime download.
-- **Preview Generator running forever on first pass** — schedule it in batches via cron (`occ preview:pre-generate`) instead of one giant job.
+- **Odysseus** (`~/odysseus`) — cloned from `https://github.com/odysseus-dev/odysseus.git`
+- **LibreChat** (`~/LibreChat`) — local runtime data directories only (`data-node`, `logs`, `meili_data_*`)
+- **DuckDNS** — updated every 5 minutes via user crontab (`~/duckdns/duck.sh`)
+
+## Deploying a Stack
+
+```bash
+cd <service-dir>
+# If present:
+cp .env.example .env && $EDITOR .env
+docker compose up -d
+```
+
+For **Nextcloud**, note that `internal-tls` expects Tailscale certificates at `/var/lib/tailscale/certs/`.
+For **Recyclarr**, fill in your real Radarr and Sonarr API keys in `servarr/recyclarr/configs/*.yml` before starting.
+For **SearXNG**, set a random `secret_key` in `searxng/config/settings.yml`.

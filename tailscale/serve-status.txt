@@ -1,0 +1,6 @@
+https://f-hserver.tail9a8a7f.ts.net (tailnet only)
+|-- /        proxy http://127.0.0.1:8090
+|-- /cool    proxy http://127.0.0.1:9980/cool
+|-- /hosting proxy http://127.0.0.1:9980/hosting
+|-- /browser proxy http://127.0.0.1:9980/browser
+

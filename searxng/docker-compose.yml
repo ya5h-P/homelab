@@ -1,0 +1,25 @@
+services:
+  searxng:
+    image: searxng/searxng:latest
+    container_name: searxng
+    restart: unless-stopped
+    ports:
+      - "9700:8080"          # pick any free port; matches your 98xx/97xx convention
+    volumes:
+      - ./config:/etc/searxng
+    environment:
+      - SEARXNG_BASE_URL=http://192.168.0.115:9700/
+    depends_on:
+      - redis
+    labels:
+      - com.centurylinklabs.watchtower.enable=true   # Watchtower auto-updates
+
+  redis:
+    image: valkey/valkey:8-alpine
+    container_name: searxng-redis
+    restart: unless-stopped
+    command: valkey-server --save "" --appendonly no
+    volumes:
+      - ./redis:/data
+    labels:
+      - com.centurylinklabs.watchtower.enable=true

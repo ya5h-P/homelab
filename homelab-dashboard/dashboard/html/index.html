@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>f-hserver // dash</title>
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <div>
+      <div class="eyebrow">homelab // status</div>
+      <h1>f-hserver dashboard</h1>
+    </div>
+    <div class="header-right">
+      <div class="host-meta">
+        <div class="clock" id="clock">--:--:--</div>
+        <div id="host-ip">--</div>
+      </div>
+      <button type="button" class="logout-btn" id="logout-btn">sign out</button>
+    </div>
+  </header>
+
+  <div class="stats-box">
+    <div class="ring-wrap">
+      <svg class="ring" viewBox="0 0 100 100">
+        <circle class="ring-track" cx="50" cy="50" r="42"></circle>
+        <circle class="ring-progress" id="ring-cpu" cx="50" cy="50" r="42"></circle>
+      </svg>
+      <div class="ring-label">
+        <div class="ring-value" id="host-cpu">--</div>
+        <div class="ring-name">cpu</div>
+      </div>
+    </div>
+
+    <div class="ring-wrap">
+      <svg class="ring" viewBox="0 0 100 100">
+        <circle class="ring-track" cx="50" cy="50" r="42"></circle>
+        <circle class="ring-progress" id="ring-ram" cx="50" cy="50" r="42"></circle>
+      </svg>
+      <div class="ring-label">
+        <div class="ring-value" id="host-ram">--</div>
+        <div class="ring-name">ram</div>
+      </div>
+    </div>
+
+    <div class="stat-stack">
+      <div class="stat-line"><span class="stat-label">up time</span><span class="stat-value" id="host-uptime">--</span></div>
+      <div class="stat-line"><span class="stat-label">storage</span><span class="stat-value" id="host-storage">--</span></div>
+      <div class="stat-line"><span class="stat-label">services</span><span class="stat-value" id="svc-fraction"><span id="cnt-ok">0</span>/<span id="cnt-total">0</span></span></div>
+    </div>
+  </div>
+
+  <div class="two-col">
+    <div class="col">
+      <div class="col-header"><div class="section-label">services</div></div>
+      <div class="panel">
+        <div class="row head">
+          <div>service</div>
+          <div>ram used</div>
+          <div>cpu usage</div>
+          <div></div>
+        </div>
+        <div id="grid"></div>
+      </div>
+    </div>
+
+    <div class="col">
+      <div class="col-header">
+        <div class="section-label">files</div>
+        <span class="fb-status" id="fb-status" aria-live="polite"></span>
+        <button type="button" class="mini-btn" id="fb-refresh" title="Refresh files">refresh</button>
+      </div>
+      <div class="panel tree-panel">
+        <div id="fb-tree"></div>
+      </div>
+    </div>
+  </div>
+
+  <footer>
+    edit <code>services</code> at the top of <code>app.js</code> to match your setup.
+    service status, healthchecks, and host/container metrics come from Docker via
+    <code>/api/stats</code>; read-only file browsing uses <code>/api/files/</code>.
+  </footer>
+
+</div>
+<script src="/app.js" defer></script>
+</body>
+</html>

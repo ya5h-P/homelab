@@ -1,0 +1,28 @@
+# Secrets & local environment overrides
+.env
+*.env
+!.env.example
+*.key
+*.pem
+*.crt
+
+# Runtime data, caches, databases, and logs
+**/data/
+**/data-node/
+**/cache/
+**/logs/
+**/Backups/
+**/MediaCover/
+**/Sentry/
+**/redis/
+**/meili_data*/
+*.db
+*.db-shm
+*.db-wal
+*.pid
+*.log
+
+# Python / OS artifacts
+__pycache__/
+*.py[cod]
+.DS_Store
